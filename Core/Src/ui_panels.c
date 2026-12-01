@@ -224,9 +224,9 @@ static void render_panel(UI_Panel_t panel, const UI_Data_t *d)
     case UI_PANEL_READY:
         text_centered(0, SCR_W - 1, (SCR_H - (int)Font12.Height) / 2, STR_READY, &Font12);
         break;
-    case UI_PANEL_CROSSHAIR_RANGE:
-        render_crosshair(0);
-        break;
+//    case UI_PANEL_CROSSHAIR_RANGE:
+//        render_crosshair(0);
+//        break;
     case UI_PANEL_DIST_TARGET:
         render_distance_box(STR_DIST_A, d->distance_cm);
         break;
@@ -283,43 +283,43 @@ uint8_t UI_HoldToPercent(uint32_t hold_ms)
 /* =========================================================================
  * Test: cycle through everything (replace with the real state machine)
  * ========================================================================= */
-#define TEST_DWELL_MS      2000U
-#define TEST_BAR_STEP_PCT  2U
-#define TEST_BAR_STEP_MS   30U
+//#define TEST_DWELL_MS      2000U
+//#define TEST_BAR_STEP_PCT  2U
+//#define TEST_BAR_STEP_MS   30U
+//
+//static void test_animate_bar(UI_Panel_t panel, UI_Data_t *d)
+//{
+//    for (unsigned pct = 0; pct <= 100; pct += TEST_BAR_STEP_PCT) {
+//        d->progress_pct = (uint8_t)pct;
+//        UI_ShowPanel(panel, d);
+//        Driver_Delay_ms(TEST_BAR_STEP_MS);
+//    }
+//    Driver_Delay_ms(300);   /* let the full bar be seen */
+//}
 
-static void test_animate_bar(UI_Panel_t panel, UI_Data_t *d)
-{
-    for (unsigned pct = 0; pct <= 100; pct += TEST_BAR_STEP_PCT) {
-        d->progress_pct = (uint8_t)pct;
-        UI_ShowPanel(panel, d);
-        Driver_Delay_ms(TEST_BAR_STEP_MS);
-    }
-    Driver_Delay_ms(300);   /* let the full bar be seen */
-}
-
-void UI_Test_Cycle(void)
-{
-    /* sample values: 1232 cm shows as 12.32m */
-    UI_Data_t d = { 0, 1232, 1232, 1232, 1232 };
-
-    UI_Init();
-
-    for (;;) {
-        for (int p = 0; p < (int)UI_PANEL_COUNT; p++) {
-            UI_Panel_t panel = (UI_Panel_t)p;
-
-            if (panel == UI_PANEL_SWITCH_MODE) {
-                continue;                       /* panel is unused */
-            }
-
-            if (panel == UI_PANEL_BOOTING) {
-                test_animate_bar(panel, &d);
-            } else {
-                UI_ShowPanel(panel, &d);
-                if (panel == UI_PANEL_READY)      Driver_Delay_ms(UI_READY_DISPLAY_MS);
-                else if (panel == UI_PANEL_AGAIN) Driver_Delay_ms(UI_AGAIN_TIMEOUT_MS);
-                else                              Driver_Delay_ms(TEST_DWELL_MS);
-            }
-        }
-    }
-}
+//void UI_Test_Cycle(void)
+//{
+//    /* sample values: 1232 cm shows as 12.32m */
+//    UI_Data_t d = { 0, 1232, 1232, 1232, 1232 };
+//
+//    UI_Init();
+//
+//    for (;;) {
+//        for (int p = 0; p < (int)UI_PANEL_COUNT; p++) {
+//            UI_Panel_t panel = (UI_Panel_t)p;
+//
+//            if (panel == UI_PANEL_SWITCH_MODE) {
+//                continue;                       /* panel is unused */
+//            }
+//
+//            if (panel == UI_PANEL_BOOTING) {
+//                test_animate_bar(panel, &d);
+//            } else {
+//                UI_ShowPanel(panel, &d);
+//                if (panel == UI_PANEL_READY)      Driver_Delay_ms(UI_READY_DISPLAY_MS);
+//                else if (panel == UI_PANEL_AGAIN) Driver_Delay_ms(UI_AGAIN_TIMEOUT_MS);
+//                else                              Driver_Delay_ms(TEST_DWELL_MS);
+//            }
+//        }
+//    }
+//}

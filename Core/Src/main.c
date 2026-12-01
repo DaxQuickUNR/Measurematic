@@ -90,7 +90,9 @@ typedef struct
    the HAL tick is 1 ms and the window ends are only known to a few ms). */
 #define USE_MEASURED_DT       0
 
-#define Short_Press_Length	  250           //Length of User Interface Logic Press
+#define Short_Press_Length	  400           //Length of user interface hold (MS)
+#define IDLE_TIMEOUT_MS  	  20000			//Length of time before idle (MS)
+#define Logo_Show_MS		  5000			//Length of logo show on startup (MS)
 
 
 /* Kalman filter tuning (all angles in degrees) */
@@ -610,6 +612,45 @@ static void report_distance(int press_type)
         HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
 }
 
+static void EnterSleep(void)
+{
+	uint8_t oled_off[]  = {0xAE, 0x8D, 0x10};   // display off, charge pump off
+	uint8_t oled_on[]   = {0x8D, 0x14, 0xAF};   // charge pump on, display on
+	uint8_t mpu_sleep   = 0x40;                 // PWR_MGMT_1 SLEEP bit
+	uint8_t mpu_wake    = 0x01;                 // clear SLEEP, gyro PLL clock
+
+	HAL_GPIO_WritePin(OLED_CS_GPIO_Port, OLED_CS_Pin, GPIO_PIN_RESET);
+	HAL_GPIO_WritePin(GPIOA, OLED_DC_Pin, GPIO_PIN_RESET);
+	HAL_SPI_Transmit(&hspi1, oled_off, sizeof(oled_off), 100);
+	HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU6050_PWR_MGMT_1,
+					  I2C_MEMADD_SIZE_8BIT, &mpu_sleep, 1, 100);
+
+
+	USART1->CR1 &= ~USART_CR1_RXNEIE;      // no more UART wakeups
+	// CPU sleep until a button edge
+	edge_flag = 0;
+	HAL_SuspendTick();
+	while (!edge_flag)
+	{
+		__disable_irq();
+		if (!edge_flag)
+			HAL_PWR_EnterSLEEPMode(PWR_MAINREGULATOR_ON, PWR_SLEEPENTRY_WFI);
+		__enable_irq();
+	}
+	HAL_ResumeTick();
+	lidar_init();
+	// MPU6050 wake
+	HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDR, MPU6050_PWR_MGMT_1,
+					  I2C_MEMADD_SIZE_8BIT, &mpu_wake, 1, 100);
+	HAL_Delay(50);
+
+	// OLED wake: draw the panel first, then turn the display on
+	UI_ShowPanel(UI_PANEL_BOOTING, NULL);
+	HAL_GPIO_WritePin(OLED_CS_GPIO_Port, OLED_CS_Pin, GPIO_PIN_RESET);
+	HAL_GPIO_WritePin(GPIOA, OLED_DC_Pin, GPIO_PIN_RESET);
+	HAL_SPI_Transmit(&hspi1, oled_on, sizeof(oled_on), 100);
+	HAL_Delay(100);
+}
 /* USER CODE END 0 */
 
 /**
@@ -646,20 +687,18 @@ int main(void)
   MX_USART1_UART_Init();
   MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
-  //UI_Test_Cycle();   /* TEMP: cycles all 9 UI panels forever; replace with the real state machine */
   UI_Init();
-  //UI_Data_t = {0};
-  UI_ShowPanel(UI_PANEL_AGAIN, NULL);
-  HAL_Delay(5000);
 
-  UI_ShowPanel(UI_PANEL_BOOTING, NULL);   // prompt text with an empty bar
+  //display logo
+  UI_ShowPanel(UI_PANEL_AGAIN, NULL);
+  HAL_Delay(Logo_Show_MS);
+  //show instructions for calibration
+  UI_ShowPanel(UI_PANEL_BOOTING, NULL);
 
   //Trigger Button
   last_state = HAL_GPIO_ReadPin(Trigger_Button_GPIO_Port, Trigger_Button_Pin);
   //LiDAR (USART1 receive interrupt)
   lidar_init();
-
-
 
   //MPU6050
   uint8_t status = MPU6050_Init();
@@ -672,9 +711,8 @@ int main(void)
   else
   {
       mpu_ok = 1;
-
-      char rdy[] = "Press the button to calibrate (keep the board flat and still).\r\n";
-      HAL_UART_Transmit(&huart2, (uint8_t*)rdy, sizeof(rdy) - 1, 100);
+//      char rdy[] = "Press the button to calibrate (keep the board flat and still).\r\n";
+//      HAL_UART_Transmit(&huart2, (uint8_t*)rdy, sizeof(rdy) - 1, 100);
   }
   /* USER CODE END 2 */
 
@@ -698,6 +736,12 @@ int main(void)
         last_drain = HAL_GetTick();
         fifo_drain();
     }
+    if (calibrated && !recording && ((HAL_GetTick() - press_tick) >= IDLE_TIMEOUT_MS))
+    {
+        EnterSleep();
+        press_tick = HAL_GetTick();
+        calibrated = 0;
+    }
 
     if (edge_flag && (HAL_GetTick() - last_edge_tick) >= 20)  // 20 ms settle time
     {
@@ -711,26 +755,29 @@ int main(void)
             if (state == GPIO_PIN_RESET)
             {
             	if (!calibrated)
-            	    {
-            	        // FIRST press: calibrate instead of recording
-            	        if (!mpu_ok)
-            	        {
-            	            HAL_UART_Transmit(&huart2, (uint8_t*)"MPU not ready\r\n", 15, 100);
-            	        }
-            	        else
-            	        {
-            	            HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrating, keep still...\r\n", 28, 100);
-            	            HAL_Delay(300);                 // let the board settle after the click
-            	            MPU6050_Calibrate();            // ~1 s
-            	            calibrated = 1;
+            	{
+            		//show instructions for calibration
+            		UI_ShowPanel(UI_PANEL_BOOTING, NULL);
+					// FIRST press: calibrate instead of recording
+					if (!mpu_ok)
+					{
+						HAL_UART_Transmit(&huart2, (uint8_t*)"MPU not ready\r\n", 15, 100);
+					}
+					else
+					{
+						HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrating, keep still...\r\n", 28, 100);
+						HAL_Delay(300);                 // let the board settle after the click
+						MPU6050_Calibrate();            // ~1 s
+						calibrated = 1;
+						press_tick = HAL_GetTick(); //buffer for idle timer
 
-            	            edge_flag = 0;                  // forget any bounce or release seen during calibration
-            	            last_state = HAL_GPIO_ReadPin(Trigger_Button_GPIO_Port, Trigger_Button_Pin);
+						edge_flag = 0;                  // forget any bounce or release seen during calibration
+						last_state = HAL_GPIO_ReadPin(Trigger_Button_GPIO_Port, Trigger_Button_Pin);
 
-            	            UI_ShowPanel(UI_PANEL_READY, NULL);
-            	            HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrated. Hold the button to record.\r\n", 40, 100);
-            	        }
-            	    }
+						UI_ShowPanel(UI_PANEL_READY, NULL);
+						HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrated. Hold the button to record.\r\n", 40, 100);
+					}
+            	}
             	else
             	{
 					// FALLING edge: button pressed (active low) -> start recording
@@ -771,6 +818,7 @@ int main(void)
                     //report_recording();
                     report_distance(1);
                 }
+            press_tick = HAL_GetTick();
             }
         }
     }

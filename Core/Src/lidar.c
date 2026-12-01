@@ -59,15 +59,27 @@ void USART1_IRQHandler(void)
     }
 }
 
+//void lidar_init(void)
+//{
+//    (void)USART1->SR;                       /* discard anything stale */
+//    (void)USART1->DR;
+//    rx_n = 0;
+//
+//    NVIC_SetPriority(USART1_IRQn, 1);       /* below the button EXTI (priority 0) */
+//    NVIC_EnableIRQ(USART1_IRQn);
+//    USART1->CR1 |= USART_CR1_RXNEIE;        /* interrupt on every received byte */
+//}
+
 void lidar_init(void)
 {
     (void)USART1->SR;                       /* discard anything stale */
     (void)USART1->DR;
     rx_n = 0;
+    have_frame = 0;                         /* add this: forget the pre-sleep reading */
 
-    NVIC_SetPriority(USART1_IRQn, 1);       /* below the button EXTI (priority 0) */
+    NVIC_SetPriority(USART1_IRQn, 1);
     NVIC_EnableIRQ(USART1_IRQn);
-    USART1->CR1 |= USART_CR1_RXNEIE;        /* interrupt on every received byte */
+    USART1->CR1 |= USART_CR1_RXNEIE;
 }
 
 uint8_t lidar_get_distance(uint16_t *dist)
