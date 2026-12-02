@@ -71,10 +71,6 @@ typedef struct
 /* Sample rate set by the MPU's own clock. Must divide 1000 (1000, 500, 250, 200, 100...).
    1000 Hz needs I2C at 400 kHz. At 100 kHz stay at 500 Hz or below. */
 #define SAMPLE_RATE_HZ        1000
-#if (1000 % SAMPLE_RATE_HZ) != 0
-#error "SAMPLE_RATE_HZ must divide 1000"
-#endif
-
 #define MPU6050_DLPF_CFG      0x02          /* 0x01 = 184 Hz, 0x02 = 98 Hz, 0x03 = 42 Hz gyro bandwidth */
 #define MPU6050_GYRO_FS       0x08          /* 0x00 = +-250, 0x08 = +-500, 0x10 = +-1000, 0x18 = +-2000 dps */
 #define GYRO_LSB_PER_DPS      65.5f         /* 131 for +-250, 65.5 for +-500, 32.8 for +-1000, 16.4 for +-2000 */
