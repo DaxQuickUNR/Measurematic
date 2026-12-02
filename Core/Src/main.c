@@ -86,9 +86,9 @@ typedef struct
    the HAL tick is 1 ms and the window ends are only known to a few ms). */
 #define USE_MEASURED_DT       0
 
-#define Short_Press_Length	  400           //Length of user interface hold (MS)
+#define SHORT_PRESS_LENGTH	  400           //Length of user interface hold (MS)
 #define IDLE_TIMEOUT_MS  	  20000			//Length of time before idle (MS)
-#define Logo_Show_MS		  5000			//Length of logo show on startup (MS)
+#define LOGO_SHOW_MS		  5000			//Length of logo show on startup (MS)
 
 
 /* Kalman filter tuning (all angles in degrees) */
@@ -687,7 +687,7 @@ int main(void)
 
   //display logo
   UI_ShowPanel(UI_PANEL_AGAIN, NULL);
-  HAL_Delay(Logo_Show_MS);
+  HAL_Delay(LOGO_SHOW_MS);
   //show instructions for calibration
   UI_ShowPanel(UI_PANEL_BOOTING, NULL);
 
@@ -801,7 +801,7 @@ int main(void)
                 fifo_stop();
                 recording = 0;
 
-                if (hold_ms <= Short_Press_Length)
+                if (hold_ms <= SHORT_PRESS_LENGTH)
                 {
                     // SHORT: 1 target (press only)
                     dist_release_ok = 0;        // no release reading, don't print stale one
