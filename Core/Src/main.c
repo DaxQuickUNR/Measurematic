@@ -71,6 +71,7 @@ typedef struct
 /* Sample rate set by the MPU's own clock. Must divide 1000 (1000, 500, 250, 200, 100...).
    1000 Hz needs I2C at 400 kHz. At 100 kHz stay at 500 Hz or below. */
 #define SAMPLE_RATE_HZ        1000
+#define SAMPLE_RATE_DT        1.0f / SAMPLE_RATE_HZ
 #define MPU6050_DLPF_CFG      0x02          /* 0x01 = 184 Hz, 0x02 = 98 Hz, 0x03 = 42 Hz gyro bandwidth */
 #define MPU6050_GYRO_FS       0x08          /* 0x00 = +-250, 0x08 = +-500, 0x10 = +-1000, 0x18 = +-2000 dps */
 #define GYRO_LSB_PER_DPS      65.5f         /* 131 for +-250, 65.5 for +-500, 32.8 for +-1000, 16.4 for +-2000 */
@@ -80,11 +81,6 @@ typedef struct
 #define MAX_SAMPLES           3000          /* 3 s at 1 kHz = 36 KB of RAM */
 
 #define RAD2DEG               57.2957795f
-
-/* dt used for integration. 0 = 1 / SAMPLE_RATE_HZ (from the MPU clock, recommended for short holds).
-   1 = press-to-release time divided by the sample count (only worthwhile for long holds, because
-   the HAL tick is 1 ms and the window ends are only known to a few ms). */
-#define USE_MEASURED_DT       0
 
 #define SHORT_PRESS_LENGTH	  400           //Length of user interface hold (MS)
 #define IDLE_TIMEOUT_MS  	  20000			//Length of time before idle (MS)
@@ -330,17 +326,17 @@ static void kf_init(kf_t *k, float angle0)
 
 /* Predict step. The gyro rate is integrated with the trapezoidal rule:
    angle += dt * ( (rate_prev + rate_cur) / 2 - bias ) */
-static void kf_predict(kf_t *k, float rate_prev, float rate_cur, float dt)
+static void kf_predict(kf_t *k, float rate_prev, float rate_cur)
 {
     float u = 0.5f * (rate_prev + rate_cur);
-    k->angle += dt * (u - k->bias);
+    k->angle += SAMPLE_RATE_DT * (u - k->bias);
 
     /* P = F P F' + Q, with F = [1 -dt; 0 1] */
     float P00 = k->P[0][0], P01 = k->P[0][1], P10 = k->P[1][0], P11 = k->P[1][1];
-    k->P[0][0] = P00 - dt * (P01 + P10) + dt * dt * P11 + KF_Q_ANGLE * dt;
-    k->P[0][1] = P01 - dt * P11;
-    k->P[1][0] = P10 - dt * P11;
-    k->P[1][1] = P11 + KF_Q_BIAS * dt;
+    k->P[0][0] = P00 - SAMPLE_RATE_DT * (P01 + P10) + SAMPLE_RATE_DT * SAMPLE_RATE_DT * P11 + KF_Q_ANGLE * SAMPLE_RATE_DT;
+    k->P[0][1] = P01 - SAMPLE_RATE_DT * P11;
+    k->P[1][0] = P10 - SAMPLE_RATE_DT * P11;
+    k->P[1][1] = P11 + KF_Q_BIAS * SAMPLE_RATE_DT;
 }
 
 /* Update step with an angle measured from the accelerometer (H = [1 0]) */
@@ -422,14 +418,6 @@ static float calculate_angle_change(float yaw1, float pitch1, float roll1,
    Yaw (about Z): gyro only, gravity gives no yaw reference. */
 static void estimate_angles(void)
 {
-    float dt = 1.0f / SAMPLE_RATE_HZ;
-#if USE_MEASURED_DT
-    if (!rec_full && hold_ms > 0)
-    {
-        dt = ((float)hold_ms / 1000.0f) / (float)rec_n;
-    }
-#endif
-
     const float gk = 1.0f / GYRO_LSB_PER_DPS;     /* raw -> deg/s */
     const float ak = 1.0f / ACCEL_LSB_PER_G;      /* raw -> g */
 
@@ -468,9 +456,9 @@ static void estimate_angles(void)
         float gzr = (float)(s[CH_GZ] - off_gz) * gk;
 
         /* Predict: trapezoidal integration of the gyro */
-        kf_predict(&kr, gx_prev, gxr, dt);
-        kf_predict(&kp, gy_prev, gyr, dt);
-        yaw += 0.5f * (gz_prev + gzr) * dt;
+        kf_predict(&kr, gx_prev, gxr);
+        kf_predict(&kp, gy_prev, gyr);
+        yaw += 0.5f * (gz_prev + gzr) * SAMPLE_RATE_DT;
 
         /* Correct: only when the board is not accelerating (|a| close to 1 g) */
         float axg = (float)(s[CH_AX] - off_ax) * ak;
