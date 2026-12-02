@@ -34,6 +34,8 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 
+#define UART_DEBUG 0
+
 /* Channel order inside one sample of the flat record array (same as the MPU FIFO order).
    Sample i lives at rec[i * CH_COUNT + CH_AX] ... rec[i * CH_COUNT + CH_GZ]. */
 enum { CH_AX, CH_AY, CH_AZ, CH_GX, CH_GY, CH_GZ, CH_COUNT };
@@ -507,7 +509,6 @@ static void distanceAB_calc(unsigned dist_press, unsigned dist_release, float re
 
 /* Prints the two LiDAR distances captured at press and release */
 /* Prints LiDAR distance(s). press_type: 0 = short press, 1 = long press */
-/* Prints LiDAR distance(s). press_type: 0 = short press, 1 = long press */
 static void report_distance(int press_type)
 {
     char buf[128];
@@ -549,29 +550,31 @@ static void report_distance(int press_type)
 
             estimate_angles();
 
-        //    len = snprintf(buf, sizeof(buf), "Hold:%lu ms  Samples:%lu (%lu ms at %d Hz)%s\r\n",
-        //                   (unsigned long)hold_ms,
-        //                   (unsigned long)rec_n,
-        //                   (unsigned long)(rec_n * 1000UL / SAMPLE_RATE_HZ),
-        //                   SAMPLE_RATE_HZ,
-        //                   rec_full ? "  BUFFER FULL, truncated" : "");
-        //    HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
-        //
-        //    fmt_deg(a, sizeof(a), res_roll0);
-        //    fmt_deg(b, sizeof(b), res_roll1);
-        //    fmt_deg(c, sizeof(c), res_roll1 - res_roll0);
-        //    len = snprintf(buf, sizeof(buf), "Roll  start:%s end:%s delta:%s deg\r\n", a, b, c);
-        //    HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
-        //
-        //    fmt_deg(a, sizeof(a), res_pitch0);
-        //    fmt_deg(b, sizeof(b), res_pitch1);
-        //    fmt_deg(c, sizeof(c), res_pitch1 - res_pitch0);
-        //    len = snprintf(buf, sizeof(buf), "Pitch start:%s end:%s delta:%s deg\r\n", a, b, c);
-        //    HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
-        //
-        //    fmt_deg(a, sizeof(a), res_yaw);
-        //    len = snprintf(buf, sizeof(buf), "Yaw   delta:%s deg (gyro only)\r\n", a);
-        //    HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
+#if UART_DEBUG
+           len = snprintf(buf, sizeof(buf), "Hold:%lu ms  Samples:%lu (%lu ms at %d Hz)%s\r\n",
+                          (unsigned long)hold_ms,
+                          (unsigned long)rec_n,
+                          (unsigned long)(rec_n * 1000UL / SAMPLE_RATE_HZ),
+                          SAMPLE_RATE_HZ,
+                          rec_full ? "  BUFFER FULL, truncated" : "");
+           HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
+        
+           fmt_deg(a, sizeof(a), res_roll0);
+           fmt_deg(b, sizeof(b), res_roll1);
+           fmt_deg(c, sizeof(c), res_roll1 - res_roll0);
+           len = snprintf(buf, sizeof(buf), "Roll  start:%s end:%s delta:%s deg\r\n", a, b, c);
+           HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
+        
+           fmt_deg(a, sizeof(a), res_pitch0);
+           fmt_deg(b, sizeof(b), res_pitch1);
+           fmt_deg(c, sizeof(c), res_pitch1 - res_pitch0);
+           len = snprintf(buf, sizeof(buf), "Pitch start:%s end:%s delta:%s deg\r\n", a, b, c);
+           HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
+        
+           fmt_deg(a, sizeof(a), res_yaw);
+           len = snprintf(buf, sizeof(buf), "Yaw   delta:%s deg (gyro only)\r\n", a);
+           HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
+#endif // UART_DEBUG
 
             fmt_deg(a, sizeof(a), res_total_deg);
             distanceAB_calc(dist_press, dist_release, res_total_deg);
@@ -582,8 +585,10 @@ static void report_distance(int press_type)
             ui.between_cm  = (int32_t)(distanceAB + 0.5f);   // +0.5 rounds instead of cutting off
             UI_ShowPanel(UI_PANEL_DIST_BETWEEN, &ui);
 
+#if UART_DEBUG
 			len = snprintf(buf, sizeof(buf), "Angle Change: %s deg\r\n", a);
             HAL_UART_Transmit(&huart2, (uint8_t*)buf, len, 100);
+#endif // UART_DEBUG
 
             len = snprintf(buf, sizeof(buf), "Distance from A to B: %u cm\r\nDistance A: %u cm\r\nDistance B: %u cm\r\n",
                            (unsigned)distanceAB, (unsigned)dist_press, (unsigned)dist_release);
@@ -695,8 +700,10 @@ int main(void)
   else
   {
       mpu_ok = 1;
-//      char rdy[] = "Press the button to calibrate (keep the board flat and still).\r\n";
-//      HAL_UART_Transmit(&huart2, (uint8_t*)rdy, sizeof(rdy) - 1, 100);
+#if UART_DEBUG
+     char rdy[] = "Press the button to calibrate (keep the board flat and still).\r\n";
+     HAL_UART_Transmit(&huart2, (uint8_t*)rdy, sizeof(rdy) - 1, 100);
+#endif // UART_DEBUG
   }
   /* USER CODE END 2 */
 
@@ -706,9 +713,10 @@ int main(void)
   /* Initialize USER push-button, will be used to trigger an interrupt each time it's pressed.*/
   //BSP_PB_Init(BUTTON_USER, BUTTON_MODE_EXTI);
 
+  HAL_SPI_MspInit(&hspi1);   // BSP_LED_Init took PA5 (SCK) away from SPI1; give it back
+
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  HAL_SPI_MspInit(&hspi1);   // BSP_LED_Init took PA5 (SCK) away from SPI1; give it back
   while (1)
   {
     /* USER CODE END WHILE */
@@ -743,13 +751,11 @@ int main(void)
             		//show instructions for calibration
             		UI_ShowPanel(UI_PANEL_BOOTING, NULL);
 					// FIRST press: calibrate instead of recording
-					if (!mpu_ok)
+					if (mpu_ok)
 					{
-						HAL_UART_Transmit(&huart2, (uint8_t*)"MPU not ready\r\n", 15, 100);
-					}
-					else
-					{
-						HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrating, keep still...\r\n", 28, 100);
+#if UART_DEBUG
+                        HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrating, keep still...\r\n", 28, 100);
+#endif // UART_DEBUG
 						HAL_Delay(300);                 // let the board settle after the click
 						MPU6050_Calibrate();            // ~1 s
 						calibrated = 1;
@@ -759,8 +765,16 @@ int main(void)
 						last_state = HAL_GPIO_ReadPin(Trigger_Button_GPIO_Port, Trigger_Button_Pin);
 
 						UI_ShowPanel(UI_PANEL_READY, NULL);
+#if UART_DEBUG
 						HAL_UART_Transmit(&huart2, (uint8_t*)"Calibrated. Hold the button to record.\r\n", 40, 100);
+#endif // UART_DEBUG
 					}
+#if UART_DEBUG
+					else
+					{
+                        HAL_UART_Transmit(&huart2, (uint8_t*)"MPU not ready\r\n", 15, 100);	
+                    }
+#endif // UART_DEBUG
             	}
             	else
             	{
@@ -775,9 +789,10 @@ int main(void)
 					recording = 1;
 
 					UI_ShowPanel(UI_PANEL_CROSSHAIR_TWO, NULL);
-
+#if UART_DEBUG
 					char msg[] = "\n\n\n\nRecording...\r\n";
 					HAL_UART_Transmit(&huart2, (uint8_t*)msg, sizeof(msg) - 1, 100);
+#endif // UART_DEBUG
             	}
             }
             else if (recording)
